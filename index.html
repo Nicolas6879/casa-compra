@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F6F5F1" />
+  <title>HABITAT / BGA — Catálogo, Mapa & Análisis Inmobiliario · Bucaramanga & AMB</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Leaflet CSS + MarkerCluster (Mapa interactivo tipo Airbnb sin solapes) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="" />
+  <link rel="stylesheet" href="styles.css?v=4" />
+</head>
+<body>
+
+  <!-- HEADER EDITORIAL ÚNICO (INSPIRADO EN ZAP / ARCHIVE) -->
+  <header class="archive-header">
+    <div class="header-wrap">
+      <div class="archive-brand">
+        <a href="#" class="brand-wordmark" id="btnLogoReset">HABITAT<span>/</span>BGA</a>
+        <span class="brand-meta">AMB · NOV 2026</span>
+      </div>
+
+      <nav class="archive-nav" id="mainNavTabs" aria-label="Secciones principales">
+        <button class="nav-tab active" data-section="catalog">
+          <span>Catálogo &amp; Mapa</span>
+          <sup id="countAll">54</sup>
+        </button>
+        <button class="nav-tab" data-section="top6">
+          <span>Mi Top 6</span>
+          <sup>3+3</sup>
+        </button>
+        <button class="nav-tab" data-section="rates">
+          <span>Tasas &amp; FNA</span>
+        </button>
+        <button class="nav-tab" data-section="subsidies">
+          <span>Subsidios &amp; Costos</span>
+        </button>
+        <button class="nav-tab" data-section="simulator">
+          <span>Simulador &amp; Plan</span>
+        </button>
+      </nav>
+
+      <div class="archive-utils">
+        <div class="inline-search">
+          <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" id="searchInput" placeholder="Buscar barrio o proyecto..." />
+        </div>
+
+        <button class="util-link" id="btnShowLiked" title="Ver guardados">
+          <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span>Guardados</span>
+          <strong id="likedCountBadge">0</strong>
+        </button>
+
+        <button class="util-link" id="btnExportLiked" title="Exportar selección">
+          <span>Lista</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ======================================================================
+       SECCIÓN 1: CATÁLOGO + MAPA INTERACTIVO ESTILO AIRBNB
+       ====================================================================== -->
+  <div id="section-catalog" class="app-section active">
+    <!-- SUB-BARRA EDITORIAL: CHIPS RÁPIDOS A LA IZQUIERDA · CONTROLES Y VISTA A LA DERECHA -->
+    <section class="sub-bar">
+      <div class="sub-bar-wrap">
+        <div class="brand-strip" id="quickChipsBar" aria-label="Filtros rápidos"></div>
+
+        <div class="sub-bar-controls">
+          <span class="results-meta" id="resultsCountText">54 opciones</span>
+
+          <button class="control-trigger" id="btnToggleFilters">
+            <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>
+            <span>Filtros</span>
+            <span class="filter-count-dot" id="activeFiltersBadge" style="display:none">0</span>
+          </button>
+
+          <div class="sort-wrap">
+            <select id="sortSelect" class="minimal-select" aria-label="Ordenar por">
+              <option value="featured">Ordenar: Destacados</option>
+              <option value="price-asc">Precio: Menor a mayor</option>
+              <option value="price-desc">Precio: Mayor a menor</option>
+              <option value="m2-asc">Precio/m²: Más barato</option>
+              <option value="yield-desc">Mayor rentabilidad (Yield)</option>
+              <option value="area-desc">Mayor área (m²)</option>
+              <option value="appreciation-desc">Mayor valorización est.</option>
+            </select>
+          </div>
+
+          <div class="view-toggle" role="group" aria-label="Modo de vista">
+            <button class="view-btn active" id="btnViewSplit" title="Catálogo + Mapa (Airbnb)">Dividida</button>
+            <button class="view-btn" id="btnViewMap" title="Mapa pantalla completa">Mapa</button>
+            <button class="view-btn" id="btnViewGrid" title="Solo catálogo en grilla">Grilla</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONTENEDOR DIVIDIDO TIPO AIRBNB (LISTADO IZQUIERDA + MAPA STICKY DERECHA) -->
+    <main class="explorer-layout mode-split" id="explorerLayout">
+      <!-- PANEL DE TARJETAS -->
+      <div class="cards-pane" id="cardsPane">
+        <!-- Mini tira de contexto personalizado -->
+        <div class="profile-strip" id="profileStrip">
+          <div class="profile-strip-left">
+            <span class="pill-dot green"></span>
+            <span><strong>Tu perfil activo (23 años):</strong> Generación FNA <strong>9,5%–11,6% E.A.</strong> · Comfenalco VIS <strong>$52,5M–$57M</strong> · Porvenir $673K → FNA</span>
+          </div>
+          <button class="profile-strip-btn" id="btnGoSimulator">Ajustar en simulador →</button>
+        </div>
+
+        <div class="properties-grid" id="propertiesGrid"></div>
+
+        <div class="empty-view" id="emptyState" style="display:none;">
+          <div class="empty-box">
+            <h3>Sin resultados para estos filtros</h3>
+            <p>Prueba ampliando el precio máximo o limpiando los filtros activos.</p>
+            <button class="btn-solid-dark" id="btnEmptyReset">Ver las 54 opciones</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL DEL MAPA AIRBNB -->
+      <aside class="map-pane" id="mapPane" aria-label="Mapa interactivo del Área Metropolitana">
+        <div class="map-toolbar">
+          <div class="map-zone-pills">
+            <button class="map-zone-btn active" data-zone="all">Todo AMB</button>
+            <button class="map-zone-btn" data-zone="bga">Bucaramanga</button>
+            <button class="map-zone-btn" data-zone="florida">Floridablanca</button>
+            <button class="map-zone-btn" data-zone="piedecuesta">Piedecuesta</button>
+            <button class="map-zone-btn" data-zone="giron">Girón</button>
+          </div>
+          <div class="map-right-tools">
+            <button class="map-fit-btn" id="btnMapLayerToggle" title="Cambiar entre mapa de calles y vista satélite">Satélite</button>
+            <label class="poi-toggle" title="Mostrar pines de UIS, FOSCAL, Caracolí, San Pío, Smart Fit 27, Elena de las Casas...">
+              <input type="checkbox" id="togglePois" checked />
+              <span>POIs</span>
+            </label>
+            <button class="map-fit-btn" id="btnMapFit" title="Encuadrar resultados">Encuadrar</button>
+          </div>
+        </div>
+        <div id="airbnbMap" class="leaflet-host"></div>
+        <div class="map-legend">
+          <span><i class="leg-dot dark"></i> No VIS / Club House</span>
+          <span><i class="leg-dot green"></i> VIS (Subsidio)</span>
+          <span><i class="leg-dot terra"></i> Elena / INACAR / Favorito</span>
+          <span><i class="leg-dot poi"></i> Referencias (UIS, FOSCAL, Caracolí...)</span>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- ======================================================================
+       SECCIÓN 1B: MI TOP 6 (VEREDICTO PERSONAL: 3 VIS + 3 NO VIS + PLAN 2 TIEMPOS)
+       ====================================================================== -->
+  <div id="section-top6" class="app-section">
+    <div class="hub-container">
+      <div class="hub-head">
+        <div>
+          <span class="eyebrow">VEREDICTO PERSONALIZADO · PERFIL 23 AÑOS · COMFENALCO + FNA + ELENA DE LAS CASAS</span>
+          <h1>Mi Top 6: ¿Cuáles Compraría Yo y Por Qué?</h1>
+          <p class="hub-lead">Selección directa entre las <strong>54 opciones reales</strong> del AMB, optimizada para pagar el <strong>mínimo interés posible</strong>, no malvender HBAR hoy y multiplicar tu capital hacia tu vivienda soñada (<em>Torres del Bosque</em> o <em>Green Gold</em>).</p>
+        </div>
+      </div>
+
+      <!-- BANNER JUGADA MAESTRA EN 2 TIEMPOS -->
+      <div class="verdict-hero">
+        <div class="verdict-hero-head">
+          <span class="verdict-pill">LA JUGADA MAESTRA SI YO TUVIERA 23 AÑOS EN TUS ZAPATOS</span>
+          <h2>Estrategia en 2 Tiempos (23 → 28 años): Multiplica Primero, Disfruta Sin Deuda Después</h2>
+        </div>
+        <div class="verdict-steps">
+          <div class="v-step">
+            <span class="v-step-tag">TIEMPO 1 · Q1 2027 (PURO NEGOCIO)</span>
+            <h4>Exprime tu único subsidio de vida (~$57M) + FNA 9,5%</h4>
+            <p>Traslada ya Porvenir ($673K) al FNA, deja quietos tus 66.000 HBAR (pasando los nuevos USD 400/mes a estable/Pibank 11%) y en ene–mar 2027 separa <strong>Florida Central</strong> o <strong>Panoramik</strong> (si cierra cómodo con SMMLV 2027). Lo arriendas legalmente (Ley 2079), abonas a reducción de plazo y en 5 años vendes con <strong>~$200M líquidos</strong>.</p>
+          </div>
+          <div class="v-step-arrow">→</div>
+          <div class="v-step">
+            <span class="v-step-tag">TIEMPO 2 · 28–30 AÑOS (VIVIENDA SOÑADA)</span>
+            <h4>Salta a Torres del Bosque o Green Gold casi sin intereses</h4>
+            <p>Con esos <strong>~$200M líquidos</strong> más tu ahorro e HBAR ya vendidos en positivo, compras tu <strong>Torres del Bosque</strong>, <strong>Green Gold</strong> o <strong>Casa en Conjunto</strong> poniendo casi la mitad de contado y financiando un saldo chiquito al menor interés del mercado.</p>
+          </div>
+        </div>
+        <div class="verdict-alt-note">
+          <strong>¿Y si descartas 100% comprar sobre planos en VIS?</strong> Ahorra 18 meses al 11%–13,25% E.A. (juntas $60M–$76M sin vender HBAR hoy) y caza con <strong>Elena de las Casas</strong> el <strong>#1 No VIS ("Compra Feo + Remodela" en San Alonso / Álvarez)</strong> para flujo positivo desde el mes 1, o un <strong>#2 Green Gold 45 m²</strong>.
+        </div>
+      </div>
+
+      <!-- TOP 3 VIS -->
+      <section class="top6-group">
+        <div class="top6-group-head">
+          <div>
+            <span class="card-kicker" style="color:var(--accent-green);">TOP 3 VIS · SUBSIDIO COMFENALCO (~$57M) + GENERACIÓN FNA 9,5% E.A.</span>
+            <h2>Las 3 Mejores Opciones VIS del Área Metropolitana</h2>
+          </div>
+          <button class="btn-outline-dark" id="btnCompareTop3Vis">Comparar las 3 VIS cara a cara →</button>
+        </div>
+        <div class="top6-cards-grid" id="top3VisGrid"></div>
+      </section>
+
+      <!-- TOP 3 NO VIS -->
+      <section class="top6-group">
+        <div class="top6-group-head">
+          <div>
+            <span class="card-kicker" style="color:var(--accent-terra);">TOP 3 NO VIS · GENERACIÓN FNA + CONEXIÓN ELENA DE LAS CASAS</span>
+            <h2>Las 3 Mejores Opciones No VIS (Negocio, Solo y Con Papás)</h2>
+          </div>
+          <button class="btn-outline-dark" id="btnCompareTop3NoVis">Comparar las 3 No VIS cara a cara →</button>
+        </div>
+        <div class="top6-cards-grid" id="top3NoVisGrid"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       SECCIÓN 2: TASAS, FNA, BANCOS Y CESANTÍAS
+       ====================================================================== -->
+  <div id="section-rates" class="app-section">
+    <div class="hub-container">
+      <div class="hub-head">
+        <div>
+          <span class="eyebrow">MACROECONOMÍA &amp; FINANCIACIÓN · CORTE NOVIEMBRE 2026</span>
+          <h1>Tasas de Interés, FNA vs. Bancos y Cesantías</h1>
+          <p class="hub-lead">Con el Banco de la República en <strong>12,25%</strong> e inflación en <strong>6,3%</strong>, la diferencia entre financiarte con <strong>Generación FNA (9,5%–11,6% E.A.)</strong> y la banca comercial (14%–15,6% E.A.) representa más de <strong>$100 millones en intereses</strong>.</p>
+        </div>
+      </div>
+
+      <!-- KPI STRIP MACRO -->
+      <div class="macro-grid" id="macroKpiGrid"></div>
+
+      <!-- COMPARADOR VISUAL DE TASAS -->
+      <div class="editorial-card">
+        <div class="card-head-row">
+          <div>
+            <h2>Tabla Comparativa de Tasas Hipotecarias (Q4 2026)</h2>
+            <p class="muted-sub">Tasas Efectivas Anuales (E.A.) en Pesos y margen en UVR según Superfinanciera y FNA.</p>
+          </div>
+          <div class="segmented-ctrl" id="rateModeToggle">
+            <button class="seg-btn active" data-ratemode="vis">Vivienda VIS (Pesos)</button>
+            <button class="seg-btn" data-ratemode="novis">No VIS (Pesos)</button>
+            <button class="seg-btn" data-ratemode="uvr">UVR + Inflación (6,3%)</button>
+          </div>
+        </div>
+        <div id="ratesTableWrap"></div>
+      </div>
+
+      <!-- 3 COLUMNAS: PESOS VS UVR · HIPOTECARIO VS LEASING · PORVENIR VS FNA -->
+      <div class="three-col-grid">
+        <article class="editorial-card">
+          <span class="card-kicker">SISTEMA DE AMORTIZACIÓN</span>
+          <h3>Pesos (Cuota Fija) vs. UVR</h3>
+          <ul class="bullet-list">
+            <li><strong>Pesos (Recomendado en 2026):</strong> Cuota fija de principio a fin. Como tu salario sube cada año, el pago se vuelve más liviano con el tiempo.</li>
+            <li><strong>UVR (Alerta de inflación):</strong> Arranca 25%–35% más baja, pero con IPC al <strong>6,3%</strong>, un crédito <code>UVR + 7,6%</code> equivale hoy a <strong>14,38% E.A. real</strong> y tu saldo en pesos crece los primeros años.</li>
+            <li><strong>Regla de oro de foros (r/ColombiaFinanciera):</strong> Evita UVR si puedes aprobar en Pesos; si toca UVR, abona la diferencia cada mes a <em>reducción de plazo</em> y haz compra de cartera apenas baje el BanRep.</li>
+          </ul>
+        </article>
+
+        <article class="editorial-card">
+          <span class="card-kicker">PRODUCTO FINANCIERO</span>
+          <h3>Crédito Hipotecario vs. Leasing</h3>
+          <ul class="bullet-list">
+            <li><strong>Crédito Hipotecario:</strong> Inmueble a tu nombre desde el día 1. Financia hasta <strong>70% No VIS / 80% VIS</strong> en bancos (hasta <strong>90%–100% en FNA</strong>).</li>
+            <li><strong>Leasing Habitacional:</strong> El banco es propietario mientras pagas canon (opción de compra 1%–10% al final). Financia hasta <strong>80%–90% No VIS</strong>, blindado ante embargos de terceros y posterga escrituración final.</li>
+            <li><strong>Beneficio común:</strong> Ambos permiten deducir hasta <strong>1.200 UVT ($62,8M/año)</strong> de intereses en declaración de renta.</li>
+          </ul>
+        </article>
+
+        <article class="editorial-card">
+          <span class="card-kicker">TUS CESANTÍAS ($673.139 EN PORVENIR)</span>
+          <h3>Porvenir (Privado) vs. FNA</h3>
+          <ul class="bullet-list">
+            <li><strong>Traslado inmediato:</strong> El FNA <strong>NO exige tiempo mínimo de espera</strong> tras trasladar desde Porvenir; en pocos días hábiles ya puedes radicar estudio de crédito.</li>
+            <li><strong>Hazlo antes de enero 2027:</strong> Así tus cesantías del año 2026 (~$3,3M que consignan el 14 de feb) caen directo al FNA.</li>
+            <li><strong>Compromiso legal:</strong> Permanencia mínima de <strong>3 años</strong> en el FNA tras el traslado, y recuerda pactar <strong>90–120 días</strong> en promesa de compraventa porque el desembolso FNA es más lento que un banco comercial.</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       SECCIÓN 3: SUBSIDIOS, GASTOS DE CIERRE EN SANTANDER, IMPUESTOS Y RIESGOS
+       ====================================================================== -->
+  <div id="section-subsidies" class="app-section">
+    <div class="hub-container">
+      <div class="hub-head">
+        <div>
+          <span class="eyebrow">ENTIDADES OFICIALES · SANTANDER · DIAN 2026</span>
+          <h1>Subsidios, Escrituración en Santander &amp; Blindaje Jurídico</h1>
+          <p class="hub-lead">Todo lo que necesitas saber sobre <strong>Comfenalco Santander</strong>, el relevo de <em>Mi Casa Ya</em> por <strong>Mi Casa Milagro (marzo 2027)</strong>, la <strong>Boleta Fiscal de Santander (1,1%)</strong> y la <strong>Ley 2079</strong> para arrendar legalmente.</p>
+        </div>
+      </div>
+
+      <!-- SUBSIDIOS GRID -->
+      <div class="two-col-grid">
+        <article class="editorial-card accent-top-green">
+          <span class="card-kicker">TU SUBSIDIO ACTIVO #1 (CAJAS DE COMPENSACIÓN)</span>
+          <h3>Comfenalco Santander &amp; Cajasan</h3>
+          <div class="mini-table">
+            <div class="mini-row">
+              <span>Ingresos 0 a 2 SMMLV (hasta $3.501.810 en 2026)</span>
+              <strong class="mono-green">30 SMMLV · $52.527.150</strong>
+            </div>
+            <div class="mini-row">
+              <span>Proyección 2027 (+8,5% SMMLV · tope ~$3,80M)</span>
+              <strong class="mono-green">30 SMMLV · ~$56.991.930</strong>
+            </div>
+            <div class="mini-row">
+              <span>Ingresos >2 a 4 SMMLV (hasta $7.003.620)</span>
+              <strong class="mono">20 SMMLV · $35.018.100</strong>
+            </div>
+            <div class="mini-row">
+              <span>Concurrencia (si reactiva subsidio nacional)</span>
+              <strong class="mono">Hasta 50 SMMLV ($87,5M)</strong>
+            </div>
+          </div>
+          <p class="small-note"><strong>Clave para tu perfil:</strong> Al postularte <strong>SOLO (hogar unipersonal)</strong> con tu contrato de $3,3M (1,88 SMMLV), recibes los <strong>30 SMMLV</strong>. Si incluyes a tus papás en el núcleo familiar pierdes el subsidio. Paso obligatorio: <em>Curso Virtual Pedagógico (ABC)</em> antes de radicar PDFs.</p>
+          <div class="callout-green">
+            <strong>Ley 2079 de 2021 (Art. 13):</strong> SÍ puedes arrendar o vender una vivienda comprada con subsidio de Caja de Compensación. La prohibición de 5–10 años solo quedó para vivienda 100% gratuita en especie.
+          </div>
+        </article>
+
+        <article class="editorial-card">
+          <span class="card-kicker">GOBIERNO NACIONAL Y ENTIDADES LOCALES</span>
+          <h3>MinVivienda, INVISBU, BIF y Gobernación</h3>
+          <ul class="bullet-list">
+            <li><strong>Mi Casa Ya → "Mi Casa Milagro" (Marzo 2027):</strong> Los cupos nuevos de Mi Casa Ya están congelados/restringidos en 2026. El MinVivienda anunció <em>Mi Casa Milagro</em> para el 1.er semestre de 2027 (proyectado marzo 2027) con filtros base de Sisbén IV (A–D).</li>
+            <li><strong>INVISBU (Bucaramanga):</strong> Subsidios complementarios municipales para residentes en Bucaramanga (≤4 SMMLV con Sisbén IV) que ya tengan caja de compensación, además de mejoramientos (hasta 12 SMMLV). <em>Cll 36 # 15-32 Of. 4, Ed. Colseguros.</em></li>
+            <li><strong>BIF (Floridablanca):</strong> Convocatorias locales para vivienda nueva, usada y mejoramiento para residentes. <em>Transversal 29 # 5-33, Lagos III.</em></li>
+            <li><strong>Gobernación de Santander:</strong> Programas gratuitos sin intermediarios enfocados en población priorizada y mejoramientos.</li>
+          </ul>
+        </article>
+      </div>
+
+      <!-- CALCULADORA INTERACTIVA DE GASTOS DE CIERRE EN SANTANDER -->
+      <div class="editorial-card">
+        <div class="card-head-row">
+          <div>
+            <span class="card-kicker">CALCULADORA EXACTA · GOBERNACIÓN DE SANTANDER &amp; ORIP</span>
+            <h2>Calculadora de Gastos de Cierre y Escrituración en Santander</h2>
+            <p class="muted-sub">Incluye Notaría (0,3%+IVA, 50% comprador), Hipoteca (100% comprador), <strong>Boleta Fiscal Santander (1,1%)</strong>, Derechos ORIP (con 50% desc. VIS), Avalúo y Estudio de Títulos.</p>
+          </div>
+        </div>
+        <div class="closing-calc-grid">
+          <div class="closing-inputs">
+            <div class="field-group">
+              <label for="ccPrice">Valor de compra del inmueble (COP)</label>
+              <input type="number" id="ccPrice" value="260000000" step="5000000" min="100000000" max="1500000000" />
+            </div>
+            <div class="field-group">
+              <label for="ccLoanPct">Porcentaje financiado con crédito (%)</label>
+              <input type="range" id="ccLoanPct" min="0" max="90" step="5" value="70" />
+              <div class="range-val-row"><span>Contado (0%)</span><strong id="ccLoanPctLabel">70% ($182,0M)</strong><span>90% FNA</span></div>
+            </div>
+            <div class="field-group">
+              <label>Categoría del inmueble</label>
+              <div class="segmented-ctrl" id="ccVisToggle">
+                <button class="seg-btn" data-vis="true">VIS Nueva (Descuentos ley)</button>
+                <button class="seg-btn active" data-vis="false">No VIS / Usada</button>
+              </div>
+            </div>
+          </div>
+          <div class="closing-results" id="closingResultsBox"></div>
+        </div>
+      </div>
+
+      <!-- TRIBUTACIÓN DIAN + BLINDAJE JURÍDICO -->
+      <div class="two-col-grid">
+        <article class="editorial-card">
+          <span class="card-kicker">ESTRATEGIA TRIBUTARIA · DIAN 2026 (UVT = $52.374)</span>
+          <h3>Cuentas AFC, Deducción de Renta y Cripto (HBAR)</h3>
+          <ul class="bullet-list">
+            <li><strong>Cuentas AFC:</strong> Ahorro laboral exento de retención/renta hasta 30% del ingreso y 3.800 UVT ($199M), dentro del límite global de 1.340 UVT ($70,18M). Úsalo libre de impuesto para cuota inicial o cuotas del crédito.</li>
+            <li><strong>Deducción de intereses (Art. 119 E.T. + Ley 2434):</strong> Hasta <strong>1.200 UVT ($62,85M/año)</strong> en hipotecario o leasing (incluye intereses sobre escrituración financiada).</li>
+            <li><strong>Impuesto al vender tu inversión:</strong> Antes de 2 años tributa como renta ordinaria (hasta 33%–39%). Después de <strong>2 años</strong> paga <strong>Ganancia Ocasional (15%)</strong> con ajuste fiscal anual.</li>
+            <li><strong>Tus HBAR:</strong> Guarda soportes de compra/costo antes de monetizar a bancos en Colombia y vigila el tope anual de consignaciones bancarias (1.400 UVT = $73,3M).</li>
+          </ul>
+        </article>
+
+        <article class="editorial-card accent-top-terra">
+          <span class="card-kicker">LEY 1796 DE 2016 &amp; VOZ DE FOROS (REDDIT / VANGUARDIA)</span>
+          <h3>5 Candados Jurídicos Antes de Entregar un Peso</h3>
+          <ul class="bullet-list">
+            <li><strong>1. Fiducia Inmobiliaria obligatoria:</strong> Nunca gires cuota inicial a la cuenta directa de una constructora; solo a patrimonio autónomo vigilado por Superfinanciera.</li>
+            <li><strong>2. Permiso de Ventas + Licencia:</strong> Valídalos en Curaduría Urbana y Secretaría de Planeación antes de separar.</li>
+            <li><strong>3. Seguro Decenal (10 años):</strong> Verifica la póliza estructural en el <em>RUS (Registro Único de Seguros)</em>.</li>
+            <li><strong>4. Catastro Multipropósito &amp; Predial 2026:</strong> Por las fuertes alzas catastrales recientes en el AMB, exige siempre el <strong>último recibo de predial 2026</strong> y paz y salvo de valorización AMB.</li>
+            <li><strong>5. Promesa blindada para FNA:</strong> Pacta <strong>90 a 120 días</strong> de plazo de desembolso y cláusula sin multa si el crédito se retrasa por trámites del fondo.</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       SECCIÓN 4: SIMULADOR EN VIVO, ANÁLISIS GRUPAL Y HOJA DE RUTA
+       ====================================================================== -->
+  <div id="section-simulator" class="app-section">
+    <div class="hub-container">
+      <div class="hub-head">
+        <div>
+          <span class="eyebrow">SIMULADOR "MÍNIMO INTERÉS" &amp; ANÁLISIS GRUPAL</span>
+          <h1>Simulador Financiero, Comparativa de Sectores y Tu Plan</h1>
+          <p class="hub-lead">Calcula en vivo cuánto ahorras en intereses reduciendo plazo con abonos extra y cesantías, compara el retorno a 5 años contra un CDT al 13,25% y revisa el mapa de precios/m² del AMB.</p>
+        </div>
+      </div>
+
+      <!-- SIMULADOR INTERACTIVO -->
+      <div class="editorial-card">
+        <div class="card-head-row">
+          <div>
+            <h2>Simulador Interactivo de Inversión y Mínimo Interés</h2>
+            <p class="muted-sub" id="simLoadedLabel">Personaliza cualquier parámetro o carga un escenario / inmueble del catálogo.</p>
+          </div>
+          <div class="preset-pills" id="simPresetsBar">
+            <button class="preset-btn active" data-preset="vis">VIS + Comfenalco ($57M)</button>
+            <button class="preset-btn" data-preset="remodel">Compra Feo + Remodela</button>
+            <button class="preset-btn" data-preset="greengold45">Green Gold 45 m²</button>
+            <button class="preset-btn" data-preset="bosque">Torres del Bosque (c/ Papás)</button>
+          </div>
+        </div>
+
+        <div class="sim-layout">
+          <div class="sim-controls">
+            <div class="sim-two-inputs">
+              <div class="field-group">
+                <label for="simPrice">Precio del inmueble (COP)</label>
+                <input type="number" id="simPrice" value="220000000" step="5000000" />
+              </div>
+              <div class="field-group">
+                <label for="simFinishing">Acabados / Remodelación (COP)</label>
+                <input type="number" id="simFinishing" value="20000000" step="1000000" />
+              </div>
+            </div>
+
+            <div class="sim-two-inputs">
+              <div class="field-group">
+                <label for="simSubsidy">Subsidio (Comfenalco / Caja)</label>
+                <select id="simSubsidy">
+                  <option value="0">$0 (No VIS / Usada)</option>
+                  <option value="35018100">$35.018.100 (20 SMMLV · 2–4 SMMLV)</option>
+                  <option value="52527150">$52.527.150 (30 SMMLV · 2026)</option>
+                  <option value="56991930" selected>$56.991.930 (30 SMMLV · Est. 2027)</option>
+                  <option value="87545250">$87.545.250 (50 SMMLV · Concurrencia)</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="simLoanPct">Crédito (% del valor inmueble): <strong id="simLoanPctVal">60%</strong></label>
+                <input type="range" id="simLoanPct" min="20" max="90" step="5" value="60" />
+              </div>
+            </div>
+
+            <div class="sim-two-inputs">
+              <div class="field-group">
+                <label for="simRate">Tasa de interés (% E.A. Pesos)</label>
+                <input type="number" id="simRate" value="9.5" step="0.1" min="5" max="20" />
+                <div class="mini-rate-presets">
+                  <button type="button" class="tiny-chip" data-rate="9.5">FNA 9,5%</button>
+                  <button type="button" class="tiny-chip" data-rate="11.6">FNA 11,6%</button>
+                  <button type="button" class="tiny-chip" data-rate="12.6">FNA 12,6%</button>
+                  <button type="button" class="tiny-chip" data-rate="15.0">Banco 15%</button>
+                </div>
+              </div>
+              <div class="field-group">
+                <label for="simYears">Plazo inicial (años)</label>
+                <select id="simYears">
+                  <option value="10">10 años</option>
+                  <option value="15">15 años</option>
+                  <option value="20" selected>20 años (menor cuota obligatoria)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="sim-two-inputs">
+              <div class="field-group">
+                <label for="simExtraMonthly">Abono extra mensual a plazo (COP)</label>
+                <input type="number" id="simExtraMonthly" value="450000" step="50000" min="0" />
+              </div>
+              <div class="field-group">
+                <label for="simAnnualCes">Cesantías anuales a capital (COP)</label>
+                <input type="number" id="simAnnualCes" value="3800000" step="200000" min="0" />
+              </div>
+            </div>
+
+            <div class="sim-two-inputs">
+              <div class="field-group">
+                <label for="simRent">Arriendo mensual bruto est. (COP)</label>
+                <input type="number" id="simRent" value="1200000" step="50000" min="0" />
+              </div>
+              <div class="field-group">
+                <label for="simAppreciation">Valorización anual est. (%)</label>
+                <input type="number" id="simAppreciation" value="7.0" step="0.5" min="2" max="15" />
+              </div>
+            </div>
+          </div>
+
+          <div class="sim-output" id="simOutputBox"></div>
+        </div>
+      </div>
+
+      <!-- ANÁLISIS GRUPAL VISUAL: $/M² POR SECTOR + ESTRATEGIAS A 5 AÑOS -->
+      <div class="two-col-grid">
+        <article class="editorial-card">
+          <span class="card-kicker">MAPA DE PRECIOS · COMPARATIVA GRUPAL</span>
+          <h3>Precio Promedio por m² (Usado vs. Nuevo) en el AMB</h3>
+          <p class="muted-sub" style="margin-bottom:16px;">Millones de COP por m² construido (Nov 2026). Nota la brecha del 25%–40% entre usado y nuevo en los mismos barrios.</p>
+          <div id="sectorBenchmarksChart"></div>
+        </article>
+
+        <article class="editorial-card">
+          <span class="card-kicker">NEGOCIO PURO · HORIZONTE 5 AÑOS</span>
+          <h3>¿Cuál estrategia multiplica más tu capital?</h3>
+          <p class="muted-sub" style="margin-bottom:16px;">Dinero neto en tu bolsillo al vender en Año 5 vs. dejar $60M en CDT (10% neto). Haz clic en cualquiera para cargarla al simulador.</p>
+          <div id="strategiesChart"></div>
+        </article>
+      </div>
+
+      <!-- HOJA DE RUTA PERSONAL -->
+      <div class="editorial-card">
+        <span class="card-kicker">TU HOJA DE RUTA ACCIONABLE · NOV 2026 → 2028</span>
+        <h2>Plan Paso a Paso (Sin Malvender HBAR y Maximizando Ventajas)</h2>
+        <div class="roadmap-grid">
+          <div class="roadmap-step">
+            <span class="step-num">01 · ESTA SEMANA</span>
+            <h4>Traslada Porvenir ($673K) al FNA</h4>
+            <p>Radica el traslado digital en <code>fna.gov.co</code> y entrega el soporte a RR.HH. de tu empresa antes de enero para que las cesantías del 14 de feb 2027 (~$3,3M) caigan directo al FNA. Quedas activo en <strong>Generación FNA</strong> sin esperas.</p>
+          </div>
+          <div class="roadmap-step">
+            <span class="step-num">02 · DIC 2026</span>
+            <h4>Protege tus nuevos USD 400 + Consulta INACAR</h4>
+            <p>Deja tus 66.000 HBAR quietos con órdenes límite escalonadas ($0,08 / $0,10 / $0,12+), pero pasa los <strong>nuevos USD 400/mes</strong> de inmediato a USDC/COP + ahorra $1,2M/mes en Pibank (11% E.A.) o CDT (13,25%). Pregunta a RR.HH. el bono exacto de <strong>INACAR</strong>.</p>
+          </div>
+          <div class="roadmap-step">
+            <span class="step-num">03 · ENE – MAR 2027</span>
+            <h4>SMMLV 2027, Mi Casa Milagro &amp; Elena de las Casas</h4>
+            <p>Con el SMMLV 2027 oficial y las reglas de <em>Mi Casa Milagro</em> (marzo 2027), decide entre: (A) <strong>VIS trampolín</strong> (Florida Central / Casa Natura / Parque Oriente / Alto Tramonti) con Comfenalco 30 SMMLV, o (B) ahorrar 18 meses para cazar una <strong>usada para remodelar o Green Gold 45–58 m²</strong> con <strong>Elena de las Casas</strong>.</p>
+          </div>
+          <div class="roadmap-step">
+            <span class="step-num">04 · POST-COMPRA</span>
+            <h4>Destruye Intereses y Salta a tu Vivienda Soñada</h4>
+            <p>Pide crédito FNA a 20 años en <strong>Pesos</strong>, pero abona $450K/mes extra + tus cesantías anuales a <strong>reducción de plazo</strong> (bajas de 20 a ~9 años ahorrando >$110M). En 5 años decides si vendes con >$190M–$210M líquidos para comprar tu <strong>Torres del Bosque / Green Gold / Casa</strong>.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DRAWER DE FILTROS AVANZADOS (COMO ZAP) -->
+  <div class="drawer-backdrop" id="filterDrawerBackdrop"></div>
+  <aside class="filter-drawer" id="filterSidebar" aria-label="Filtros avanzados">
+    <div class="drawer-header">
+      <h3>Filtros &amp; Criterios</h3>
+      <button class="btn-close-icon" id="btnCloseFilters" aria-label="Cerrar">
+        <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div class="drawer-content">
+      <div class="filter-block">
+        <h4>Colecciones Rápidas</h4>
+        <div class="drawer-vibes" id="vibePresetsBar">
+          <button class="vibe-option active" data-vibe="all">Todas las 54 opciones</button>
+          <button class="vibe-option" data-vibe="solo_vis">Ruta Solo: VIS con Subsidio ($57M)</button>
+          <button class="vibe-option" data-vibe="solo_ahorro">Ruta Solo: No VIS (ahorrando 18–24m)</button>
+          <button class="vibe-option" data-vibe="favoritos">Tu Estilo (Parques, Rooftop, Green Gold, Bosque)</button>
+          <button class="vibe-option" data-vibe="muisca">Muisca (Torres del Bosque, Mayor, Casa Natura)</button>
+          <button class="vibe-option" data-vibe="marval">Constructora Marval (Country, Panoramik, Oriente)</button>
+          <button class="vibe-option" data-vibe="negocio">Máximo Negocio / Alto Yield</button>
+          <button class="vibe-option" data-vibe="elena">Catálogo Elena de las Casas</button>
+          <button class="vibe-option" data-vibe="inacar">Alianza de tu Trabajo (INACAR)</button>
+          <button class="vibe-option" data-vibe="papas">Ideal Co-inversión con Papás</button>
+        </div>
+      </div>
+
+      <div class="filter-block">
+        <div class="filter-block-head">
+          <h4>Precio máximo</h4>
+          <span class="mono-val" id="priceRangeLabel">Hasta $750M COP</span>
+        </div>
+        <input type="range" id="priceMaxRange" min="160000000" max="750000000" step="10000000" value="750000000" />
+      </div>
+
+      <div class="filter-block">
+        <div class="filter-block-head">
+          <h4>Precio máximo por m²</h4>
+          <span class="mono-val" id="m2RangeLabel">Hasta $9,0M / m²</span>
+        </div>
+        <input type="range" id="m2MaxRange" min="2500000" max="9000000" step="250000" value="9000000" />
+      </div>
+
+      <div class="filter-block">
+        <div class="filter-block-head">
+          <h4>Área mínima construida</h4>
+          <span class="mono-val" id="areaRangeLabel">Desde 35 m²</span>
+        </div>
+        <input type="range" id="areaMinRange" min="35" max="150" step="5" value="35" />
+      </div>
+
+      <div class="filter-block">
+        <div class="filter-block-head">
+          <h4>Rentabilidad (Yield bruto mínimo)</h4>
+          <span class="mono-val" id="yieldRangeLabel">Desde 0,0% anual</span>
+        </div>
+        <input type="range" id="yieldMinRange" min="0" max="9" step="0.5" value="0" />
+      </div>
+
+      <div class="filter-block">
+        <h4>Habitaciones</h4>
+        <div class="pill-filter-row" id="bedsFilterBar">
+          <button type="button" class="pill-fbtn active" data-beds="all">Todas</button>
+          <button type="button" class="pill-fbtn" data-beds="1">1H / Estudio</button>
+          <button type="button" class="pill-fbtn" data-beds="2">2 Hab</button>
+          <button type="button" class="pill-fbtn" data-beds="3">3+ Hab</button>
+        </div>
+      </div>
+
+      <div class="filter-block">
+        <h4>Estrato Socioeconómico</h4>
+        <div class="pill-filter-row" id="stratumFilterBar">
+          <button type="button" class="pill-fbtn active" data-stratum="all">Todos</button>
+          <button type="button" class="pill-fbtn" data-stratum="2">E2</button>
+          <button type="button" class="pill-fbtn" data-stratum="3">E3</button>
+          <button type="button" class="pill-fbtn" data-stratum="4">E4</button>
+          <button type="button" class="pill-fbtn" data-stratum="5">E5</button>
+          <button type="button" class="pill-fbtn" data-stratum="6">E6</button>
+        </div>
+      </div>
+
+      <div class="filter-block">
+        <h4>Estado / Entrega</h4>
+        <div class="pill-filter-row" id="deliveryFilterBar">
+          <button type="button" class="pill-fbtn active" data-delivery="all">Todos</button>
+          <button type="button" class="pill-fbtn" data-delivery="ready">Inmediata / Usado</button>
+          <button type="button" class="pill-fbtn" data-delivery="plan">Planos / En Obra</button>
+        </div>
+      </div>
+
+      <div class="filter-block">
+        <h4>Municipio (AMB Completo)</h4>
+        <div class="check-list two-cols" id="muniFilters">
+          <label class="check-item"><input type="checkbox" value="Bucaramanga" checked /> <span>Bucaramanga</span></label>
+          <label class="check-item"><input type="checkbox" value="Floridablanca" checked /> <span>Floridablanca</span></label>
+          <label class="check-item"><input type="checkbox" value="Piedecuesta" checked /> <span>Piedecuesta</span></label>
+          <label class="check-item"><input type="checkbox" value="Girón" checked /> <span>Girón</span></label>
+        </div>
+      </div>
+
+      <div class="filter-block">
+        <h4>Tipo de Inmueble y Categoría</h4>
+        <div class="check-list" id="categoryFilters">
+          <label class="check-item"><input type="checkbox" value="VIS_NUEVO" checked /> <span>VIS Nueva (Aplica Subsidio Comfenalco)</span></label>
+          <label class="check-item"><input type="checkbox" value="NO_VIS_NUEVO" checked /> <span>No VIS Nueva (Precio fijo pesos)</span></label>
+          <label class="check-item"><input type="checkbox" value="NO_VIS_USADO" checked /> <span>No VIS Usada Moderna / Club House</span></label>
+          <label class="check-item"><input type="checkbox" value="USADO_TRADICIONAL" checked /> <span>Usada Tradicional Céntrica</span></label>
+          <label class="check-item"><input type="checkbox" value="USADO_REMODELAR" checked /> <span>Usada Vieja / Para Remodelar (Value-Add)</span></label>
+          <label class="check-item"><input type="checkbox" value="APARTAESTUDIO" checked /> <span>Apartaestudios / Lofts</span></label>
+          <label class="check-item"><input type="checkbox" value="CASA_CONJUNTO" checked /> <span>Casas en Conjunto / Campestres</span></label>
+          <label class="check-item"><input type="checkbox" value="CASA_MULTIFAMILIAR" checked /> <span>Casas Multifamiliares (Varios aptos)</span></label>
+          <label class="check-item"><input type="checkbox" value="RENTA_CORTA" checked /> <span>Suites de Renta Corta (Airbnb)</span></label>
+        </div>
+      </div>
+
+      <div class="filter-block">
+        <h4>Atributos Especiales</h4>
+        <div class="check-list">
+          <label class="check-item"><input type="checkbox" id="filterVisOnly" /> <span>Solo VIS (aplica Comfenalco $52M–$57M)</span></label>
+          <label class="check-item"><input type="checkbox" id="filterParkingOnly" /> <span>Solo con parqueadero propio</span></label>
+          <label class="check-item"><input type="checkbox" id="filterClubOnly" /> <span>Solo con Piscina / Parque / Rooftop</span></label>
+        </div>
+      </div>
+    </div>
+
+    <div class="drawer-footer">
+      <button class="btn-reset-all" id="btnResetFilters">Restablecer todos los filtros</button>
+    </div>
+  </aside>
+
+  <!-- DOCK FLOTANTE DE COMPARACIÓN (COMO ZAP) -->
+  <div class="compare-dock" id="compareBar" style="display:none;">
+    <div class="compare-dock-inner">
+      <span class="compare-label">Comparar (<strong id="compareCount">0</strong>/3)</span>
+      <div class="compare-slots" id="compareThumbs"></div>
+      <button class="btn-cmp-clear" id="btnClearCompare">Limpiar</button>
+      <button class="btn-cmp-open" id="btnOpenCompare">Ver comparativa</button>
+    </div>
+  </div>
+
+  <!-- MODAL COMPARADOR CARA A CARA -->
+  <div class="modal-overlay" id="compareModal" style="display:none;">
+    <div class="modal-box modal-box-wide">
+      <div class="modal-head">
+        <h2>Comparativa Cara a Cara</h2>
+        <button class="btn-close-icon" id="btnCloseCompareModal" aria-label="Cerrar">
+          <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="compareTableWrap"></div>
+    </div>
+  </div>
+
+  <!-- MODAL FICHA DETALLADA DEL INMUEBLE (QUICK VIEW) -->
+  <div class="modal-overlay" id="quickViewModal" style="display:none;">
+    <div class="modal-box modal-box-detail">
+      <button class="btn-close-icon modal-close-float" id="btnCloseQuickView" aria-label="Cerrar">
+        <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+      <div id="quickViewContent"></div>
+    </div>
+  </div>
+
+  <!-- MODAL GUARDADOS / EXPORTAR LISTA -->
+  <div class="modal-overlay" id="exportModal" style="display:none;">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2>Opciones Guardadas</h2>
+        <button class="btn-close-icon" id="btnCloseExportModal" aria-label="Cerrar">
+          <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="saved-list" id="exportModalBody"></div>
+      <div class="modal-foot">
+        <button class="btn-outline-dark" id="btnCopyClipboard">Copiar resumen</button>
+        <button class="btn-solid-dark" id="btnDownloadTxt">Descargar .TXT</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="archive-footer">
+    <p>HABITAT / BGA — Catálogo &amp; Mapa Inmobiliario Personalizado · Bucaramanga, Floridablanca &amp; Girón · Datos verificados a Noviembre 2026.</p>
+  </footer>
+
+  <!-- Leaflet JS + MarkerCluster -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
+  <script src="data.js?v=4"></script>
+  <script src="app.js?v=4"></script>
+</body>
+</html>
