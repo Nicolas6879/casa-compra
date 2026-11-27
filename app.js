@@ -704,7 +704,9 @@ function toggleCompare(id) {
 
 function renderCompareDock() {
   const dock = document.getElementById('compareBar');
-  if (!state.compare.length) {
+  const hasCompare = state.compare.length > 0;
+  document.body.classList.toggle('has-compare', hasCompare);
+  if (!hasCompare) {
     dock.style.display = 'none';
     return;
   }
@@ -915,14 +917,19 @@ window.focusOnMap = function(id) {
   const p = ENRICHED.find((x) => x.id === id);
   if (!p) return;
   switchSection('catalog');
-  if (state.viewMode === 'grid') setViewMode('split');
+  if (window.innerWidth <= 960) {
+    setViewMode('map');
+  } else if (state.viewMode === 'grid') {
+    setViewMode('split');
+  }
   setTimeout(() => {
     if (mapInstance) {
+      mapInstance.invalidateSize();
       mapInstance.setView([p.lat, p.lng], 16, { animate: true });
       const mk = markerMap.get(id);
       if (mk) mk.openPopup();
     }
-  }, 220);
+  }, 240);
 };
 
 window.loadSimById = function(id) {
@@ -1248,6 +1255,12 @@ function switchSection(sec) {
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
+function updateMobileMapFab() {
+  const label = document.getElementById('mobileMapFabLabel');
+  if (!label) return;
+  label.textContent = state.viewMode === 'map' ? 'Ver listado' : 'Ver mapa completo';
+}
+
 function setViewMode(mode) {
   state.viewMode = mode;
   const layout = document.getElementById('explorerLayout');
@@ -1256,6 +1269,7 @@ function setViewMode(mode) {
   document.getElementById('btnViewSplit').classList.toggle('active', mode === 'split');
   document.getElementById('btnViewMap').classList.toggle('active', mode === 'map');
   document.getElementById('btnViewGrid').classList.toggle('active', mode === 'grid');
+  updateMobileMapFab();
   if (mode !== 'grid' && mapInstance) {
     setTimeout(() => {
       mapInstance.invalidateSize();
@@ -1283,6 +1297,8 @@ function resetAllFilters() {
   state.likedOnly = false;
 
   document.getElementById('searchInput').value = '';
+  const mobSearch = document.getElementById('mobileSearchInput');
+  if (mobSearch) mobSearch.value = '';
   document.getElementById('priceMaxRange').value = 750000000;
   document.getElementById('priceRangeLabel').textContent = 'Hasta $750M COP';
   document.getElementById('m2MaxRange').value = 9000000;
@@ -1355,6 +1371,26 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnViewMap').addEventListener('click', () => setViewMode('map'));
   document.getElementById('btnViewGrid').addEventListener('click', () => setViewMode('grid'));
 
+  const mobileMapFab = document.getElementById('mobileMapFab');
+  if (mobileMapFab) {
+    mobileMapFab.addEventListener('click', () => {
+      const next = state.viewMode === 'map' ? 'grid' : 'map';
+      setViewMode(next);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    updateMobileMapFab();
+  }
+
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (mapInstance && state.activeSection === 'catalog' && state.viewMode !== 'grid') {
+        mapInstance.invalidateSize();
+      }
+    }, 180);
+  });
+
   // Map zone buttons
   document.querySelectorAll('.map-zone-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1377,11 +1413,20 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnMapFit').addEventListener('click', () => fitMapToResults(getFilteredProperties()));
 
   // Search & Sort
-  document.getElementById('searchInput').addEventListener('input', (e) => {
-    state.search = e.target.value;
+  const syncSearch = (val, fromMobile) => {
+    state.search = val;
+    const deskEl = document.getElementById('searchInput');
+    const mobEl = document.getElementById('mobileSearchInput');
+    if (fromMobile && deskEl && deskEl.value !== val) deskEl.value = val;
+    if (!fromMobile && mobEl && mobEl.value !== val) mobEl.value = val;
     if (state.activeSection !== 'catalog') switchSection('catalog');
     renderCatalog();
-  });
+  };
+  document.getElementById('searchInput').addEventListener('input', (e) => syncSearch(e.target.value, false));
+  const mobSearchInput = document.getElementById('mobileSearchInput');
+  if (mobSearchInput) {
+    mobSearchInput.addEventListener('input', (e) => syncSearch(e.target.value, true));
+  }
   document.getElementById('sortSelect').addEventListener('change', (e) => {
     state.sort = e.target.value;
     renderCatalog();
